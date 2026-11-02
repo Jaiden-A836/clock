@@ -1,0 +1,33 @@
+[[bin]]
+name = "clock"
+path = "src/main.rs"
+
+[package]
+name = "clock"
+version = "0.1.0"
+edition = "2024"
+description = "A lightweight Rust terminal clock with alarms, timers, and stopwatch."
+license = "MIT"
+repository = "https://github.com/Jaiden-A836/clock"
+keywords = ["clock", "alarm", "timer", "stopwatch", "tui", "ratatui"]
+categories = ["command-line-utilities"]
+rust-version = "1.85"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+clap = { version = "4", features = ["derive"] }
+ctrlc = { version = "3.5", features = ["termination"] }
+dirs = "7"
+notify-rust = "4"
+ratatui = "0.30"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[dev-dependencies]
+tempfile = "3"
