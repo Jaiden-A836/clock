@@ -89,9 +89,16 @@ impl App {
                 } else {
                     self.stopwatch.start_or_resume();
                 }
+                self.mark_persist();
             }
-            "sw_reset" => self.stopwatch.reset(),
-            "sw_lap" => self.stopwatch.lap(),
+            "sw_reset" => {
+                self.stopwatch.reset();
+                self.mark_persist();
+            }
+            "sw_lap" => {
+                self.stopwatch.lap();
+                self.mark_persist();
+            }
             _ => {}
         }
     }

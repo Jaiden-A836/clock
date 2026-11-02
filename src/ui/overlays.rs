@@ -6,6 +6,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
 
 use crate::app::App;
+use crate::model::{Recurrence, weekday_short};
+use chrono::{Datelike, Local};
 
 use super::theme::*;
 use super::{Hits, centered, clear_rect, emphasis_style};
@@ -67,7 +69,7 @@ pub fn draw_alarm_form(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits
             ]),
             Line::from(vec![
                 Span::styled("Repeat: ", Style::new().fg(muted())),
-                Span::styled(app.form_recurrence.label(), Style::new().fg(accent())),
+                Span::styled(form_repeat_label(app), Style::new().fg(accent())),
             ]),
             Line::from(Span::styled(
                 "Tab field · Shift+Tab cycle repeat · Enter save · Esc cancel",
@@ -97,6 +99,15 @@ pub fn draw_timer_form(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits
         ];
         f.render_widget(Paragraph::new(lines), inner);
     });
+}
+
+fn form_repeat_label(app: &App) -> String {
+    if app.form_recurrence == Recurrence::Weekly {
+        let wd = app.form_weekly_on.unwrap_or_else(|| Local::now().weekday());
+        format!("Weekly ({})", weekday_short(wd))
+    } else {
+        app.form_recurrence.label().to_string()
+    }
 }
 
 fn paint_dialog<F>(f: &mut Frame<'_>, rect: Rect, hits: &mut Hits, title: &str, body: F)

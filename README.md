@@ -35,9 +35,9 @@ cargo run
 
 ## Persistence and alerts
 
-- Alarms save to `~/.config/clock/state.json` (timers and stopwatch are session-only).
+- Alarms, timers, and stopwatch state save to `~/.config/clock/state.json`. Running timers and stopwatches are saved as **paused** on quit so time is not lost in the background.
 - **Alarms and timers only alert while Clock is running** (terminal bell + desktop notification when the OS supports it).
-- `Weekly` recurrence fires on **Mondays** only (label shown as `Weekly (Mon)`).
+- `Weekly` alarms repeat on the weekday chosen when you set repeat to Weekly (Shift+Tab in the alarm form); older saves without a stored day default to Monday.
 
 ## Development checks
 

@@ -4,6 +4,8 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::actions::{keys_action_delete, keys_move_list};
 use super::{App, Overlay, Section, StatusKind};
+use crate::model::Recurrence;
+use chrono::{Datelike, Local};
 
 impl App {
     pub(super) fn on_key(&mut self, k: KeyEvent) {
@@ -47,7 +49,10 @@ impl App {
             KeyCode::Char('d') | KeyCode::Delete => keys_action_delete(self),
             KeyCode::Char(' ') => self.action_space(),
             KeyCode::Char('r') => self.action_reset(),
-            KeyCode::Char('l') if self.section == Section::Stopwatch => self.stopwatch.lap(),
+            KeyCode::Char('l') if self.section == Section::Stopwatch => {
+                self.stopwatch.lap();
+                self.mark_persist();
+            }
             KeyCode::Char('t') if self.section == Section::Alarms => self.toggle_alarm_enabled(),
             _ => {}
         }
@@ -75,6 +80,7 @@ impl App {
                 } else {
                     self.stopwatch.start_or_resume();
                 }
+                self.mark_persist();
             }
             Section::Clock => {}
         }
@@ -89,6 +95,7 @@ impl App {
                 } else {
                     self.stopwatch.start_or_resume();
                 }
+                self.mark_persist();
             }
             Section::Alarms => self.toggle_alarm_enabled(),
             Section::Clock => {}
@@ -98,7 +105,10 @@ impl App {
     fn action_reset(&mut self) {
         match self.section {
             Section::Timers => self.timer_action_reset(),
-            Section::Stopwatch => self.stopwatch.reset(),
+            Section::Stopwatch => {
+                self.stopwatch.reset();
+                self.mark_persist();
+            }
             _ => {}
         }
     }
@@ -175,9 +185,18 @@ impl App {
 
     fn cycle_form_recurrence(&mut self) {
         self.form_recurrence = self.form_recurrence.cycle();
-        self.set_status(
-            StatusKind::Info,
-            format!("Repeat: {}", self.form_recurrence.label()),
-        );
+        if self.form_recurrence == Recurrence::Weekly {
+            self.form_weekly_on
+                .get_or_insert_with(|| Local::now().weekday());
+        }
+        let label = if self.form_recurrence == Recurrence::Weekly {
+            let wd = self
+                .form_weekly_on
+                .unwrap_or_else(|| Local::now().weekday());
+            format!("Weekly ({})", crate::model::weekday_short(wd))
+        } else {
+            self.form_recurrence.label().to_string()
+        };
+        self.set_status(StatusKind::Info, format!("Repeat: {label}"));
     }
 }

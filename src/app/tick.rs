@@ -27,6 +27,7 @@ pub fn advance(app: &mut App) -> bool {
             let t = t.clone();
             app.fire_timer(&t);
         }
+        app.mark_persist();
     }
 
     let local = Local::now();
@@ -44,7 +45,7 @@ pub fn advance(app: &mut App) -> bool {
         }
         if let Some(a) = app.alarms.iter_mut().find(|a| a.id == id) {
             a.mark_fired(date);
-            app.dirty_persist = true;
+            app.mark_persist();
         }
     }
     true

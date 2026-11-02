@@ -119,8 +119,10 @@ pub struct App {
     pub form_label: Field,
     pub form_time: Field,
     pub form_recurrence: Recurrence,
+    pub form_weekly_on: Option<chrono::Weekday>,
     pub form_field: u8,
     clock_second: u8,
+    last_runtime_persist: Instant,
     hits: Hits,
 }
 
@@ -138,8 +140,8 @@ impl App {
             sidebar_sel: 0,
             list_sel: 0,
             alarms: state.alarms,
-            timers: Vec::new(),
-            stopwatch: Stopwatch::default(),
+            timers: PersistedState::timers_into(state.timers),
+            stopwatch: state.stopwatch.into(),
             next_id,
             status: None,
             dirty_persist: false,
@@ -147,8 +149,10 @@ impl App {
             form_label: Field::new(""),
             form_time: Field::new("07:00"),
             form_recurrence: Recurrence::Daily,
+            form_weekly_on: None,
             form_field: 0,
             clock_second: now.second() as u8,
+            last_runtime_persist: Instant::now(),
             hits: Hits::default(),
         };
         if let Some(msg) = load_err {
@@ -182,17 +186,39 @@ impl App {
         }
     }
 
+    pub fn mark_persist(&mut self) {
+        self.dirty_persist = true;
+    }
+
+    fn snapshot(&self) -> PersistedState {
+        PersistedState {
+            alarms: self.alarms.clone(),
+            timers: PersistedState::timers_from(&self.timers),
+            stopwatch: (&self.stopwatch).into(),
+            next_id: self.next_id,
+        }
+    }
+
     pub fn save_if_needed(&mut self) -> Result<()> {
         if !self.dirty_persist {
             return Ok(());
         }
-        let state = PersistedState {
-            alarms: self.alarms.clone(),
-            next_id: self.next_id,
-        };
-        persist::save(&state)?;
+        persist::save(&self.snapshot())?;
         self.dirty_persist = false;
         Ok(())
+    }
+
+    pub fn persist_runtime_if_due(&mut self) {
+        let active =
+            self.stopwatch.running || self.timers.iter().any(|t| t.state == TimerState::Running);
+        if !active {
+            return;
+        }
+        if self.last_runtime_persist.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        self.last_runtime_persist = Instant::now();
+        self.dirty_persist = true;
     }
 
     pub fn run(&mut self, term: &mut DefaultTerminal) -> Result<()> {
@@ -204,6 +230,7 @@ impl App {
             self.flush_status();
             if tick::advance(self) {
                 needs_redraw = true;
+                self.persist_runtime_if_due();
             }
             let sec = Local::now().second() as u8;
             if sec != self.clock_second {
@@ -232,6 +259,7 @@ impl App {
                 }
             }
         }
+        self.mark_persist();
         self.save_if_needed()?;
         Ok(())
     }
@@ -260,11 +288,13 @@ impl App {
                 self.form_label = Field::new(&a.label);
                 self.form_time = Field::new(&a.time_label());
                 self.form_recurrence = a.recurrence;
+                self.form_weekly_on = a.weekly_on;
             }
         } else {
             self.form_label = Field::new("");
             self.form_time = Field::new("07:00");
             self.form_recurrence = Recurrence::Daily;
+            self.form_weekly_on = None;
         }
         self.form_field = 0;
         self.overlay = Overlay::AlarmForm { edit };
@@ -281,6 +311,14 @@ impl App {
         } else {
             label
         };
+        let weekly_on = if self.form_recurrence == Recurrence::Weekly {
+            Some(
+                self.form_weekly_on
+                    .unwrap_or_else(|| Local::now().weekday()),
+            )
+        } else {
+            None
+        };
         if let Overlay::AlarmForm { edit } = &self.overlay {
             if let Some(id) = edit {
                 if let Some(a) = self.alarms.iter_mut().find(|a| a.id == *id) {
@@ -288,6 +326,7 @@ impl App {
                     a.hour = hour;
                     a.minute = minute;
                     a.recurrence = self.form_recurrence;
+                    a.weekly_on = weekly_on;
                     self.set_status(StatusKind::Ok, "Alarm updated");
                 }
             } else {
@@ -299,11 +338,12 @@ impl App {
                     minute,
                     enabled: true,
                     recurrence: self.form_recurrence,
+                    weekly_on,
                     last_fired: None,
                 });
                 self.set_status(StatusKind::Ok, "Alarm created");
             }
-            self.dirty_persist = true;
+            self.mark_persist();
         }
         self.overlay = Overlay::None;
     }
@@ -333,6 +373,7 @@ impl App {
         let id = self.alloc_id();
         self.timers.push(Timer::new(id, label, dur));
         self.set_status(StatusKind::Ok, "Timer added");
+        self.mark_persist();
         self.overlay = Overlay::None;
     }
 
@@ -366,7 +407,7 @@ impl App {
         if let Some(id) = self.selected_alarm_id() {
             if let Some(a) = self.alarms.iter_mut().find(|a| a.id == id) {
                 a.enabled = !a.enabled;
-                self.dirty_persist = true;
+                self.mark_persist();
             }
         }
     }
@@ -374,7 +415,7 @@ impl App {
     pub fn delete_selected_alarm(&mut self) {
         if let Some(id) = self.selected_alarm_id() {
             self.alarms.retain(|a| a.id != id);
-            self.dirty_persist = true;
+            self.mark_persist();
             self.clamp_list_sel();
             self.set_status(StatusKind::Ok, "Alarm deleted");
         }
@@ -385,6 +426,7 @@ impl App {
             self.timers.retain(|t| t.id != id);
             self.clamp_list_sel();
             self.set_status(StatusKind::Ok, "Timer deleted");
+            self.mark_persist();
         }
     }
 
@@ -395,6 +437,7 @@ impl App {
                     TimerState::Running => t.pause(),
                     TimerState::Idle | TimerState::Paused | TimerState::Finished => t.start(),
                 }
+                self.mark_persist();
             }
         }
     }
@@ -403,6 +446,7 @@ impl App {
         if let Some(id) = self.selected_timer_id() {
             if let Some(t) = self.timers.iter_mut().find(|t| t.id == id) {
                 t.reset();
+                self.mark_persist();
             }
         }
     }
@@ -438,4 +482,4 @@ impl App {
     }
 }
 
-use chrono::Timelike;
+use chrono::{Datelike, Timelike};

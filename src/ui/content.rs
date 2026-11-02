@@ -78,7 +78,7 @@ fn draw_clock(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
             lines.push(Line::from(format!(
                 "  {:>5}  {}  {}",
                 a.time_label(),
-                a.recurrence.label(),
+                a.recurrence_label(),
                 a.label
             )));
         }
@@ -127,7 +127,7 @@ fn draw_alarms(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
         let body = format!(
             " {:>5}  {:12}  {}",
             a.time_label(),
-            a.recurrence.label(),
+            a.recurrence_label(),
             a.label
         );
         lines.push(Line::from(vec![

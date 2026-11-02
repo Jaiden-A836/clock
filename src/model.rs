@@ -21,7 +21,7 @@ impl Recurrence {
             Recurrence::Daily => "Daily",
             Recurrence::Weekdays => "Weekdays",
             Recurrence::Weekends => "Weekends",
-            Recurrence::Weekly => "Weekly (Mon)",
+            Recurrence::Weekly => "Weekly",
         }
     }
 
@@ -44,8 +44,20 @@ impl Recurrence {
                 Weekday::Mon | Weekday::Tue | Weekday::Wed | Weekday::Thu | Weekday::Fri
             ),
             Recurrence::Weekends => matches!(wd, Weekday::Sat | Weekday::Sun),
-            Recurrence::Weekly => wd == Weekday::Mon,
+            Recurrence::Weekly => true,
         }
+    }
+}
+
+pub fn weekday_short(wd: Weekday) -> &'static str {
+    match wd {
+        Weekday::Mon => "Mon",
+        Weekday::Tue => "Tue",
+        Weekday::Wed => "Wed",
+        Weekday::Thu => "Thu",
+        Weekday::Fri => "Fri",
+        Weekday::Sat => "Sat",
+        Weekday::Sun => "Sun",
     }
 }
 
@@ -57,6 +69,9 @@ pub struct Alarm {
     pub minute: u8,
     pub enabled: bool,
     pub recurrence: Recurrence,
+    /// Weekday for [`Recurrence::Weekly`] (defaults to Monday for older saves).
+    #[serde(default)]
+    pub weekly_on: Option<Weekday>,
     /// Last calendar day this alarm fired (avoids double-trigger within a minute).
     #[serde(default)]
     pub last_fired: Option<NaiveDate>,
@@ -67,6 +82,23 @@ impl Alarm {
         format!("{:02}:{:02}", self.hour, self.minute)
     }
 
+    pub fn recurrence_label(&self) -> String {
+        match self.recurrence {
+            Recurrence::Weekly => {
+                let wd = self.weekly_on.unwrap_or(Weekday::Mon);
+                format!("Weekly ({})", weekday_short(wd))
+            }
+            r => r.label().to_string(),
+        }
+    }
+
+    pub fn matches_schedule(&self, date: NaiveDate) -> bool {
+        match self.recurrence {
+            Recurrence::Weekly => date.weekday() == self.weekly_on.unwrap_or(Weekday::Mon),
+            r => r.matches_today(date),
+        }
+    }
+
     pub fn should_fire_now(&self, now: chrono::DateTime<Local>) -> bool {
         if !self.enabled {
             return false;
@@ -75,7 +107,7 @@ impl Alarm {
         if self.last_fired == Some(date) {
             return false;
         }
-        if !self.recurrence.matches_today(date) {
+        if !self.matches_schedule(date) {
             return false;
         }
         now.hour() as u8 == self.hour && now.minute() as u8 == self.minute && now.second() < 2
@@ -91,7 +123,7 @@ impl Alarm {
 
 use chrono::Timelike;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TimerState {
     Idle,
     Running,
@@ -158,6 +190,15 @@ impl Timer {
     pub fn dismiss_alert(&mut self) {
         self.alert_pending = false;
     }
+
+    /// Saved on disk; running timers are stored as paused so relaunch does not skip time.
+    pub fn for_persist(&self) -> (TimerState, Duration) {
+        if self.state == TimerState::Running {
+            (TimerState::Paused, self.remaining)
+        } else {
+            (self.state, self.remaining)
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -195,6 +236,19 @@ impl Stopwatch {
     pub fn tick(&mut self, delta: Duration) {
         if self.running {
             self.elapsed += delta;
+        }
+    }
+
+    pub fn lap_checkpoint(&self) -> Duration {
+        self.lap_checkpoint
+    }
+
+    pub fn restore(elapsed: Duration, lap_checkpoint: Duration, laps: Vec<Duration>) -> Self {
+        Stopwatch {
+            running: false,
+            elapsed,
+            lap_checkpoint,
+            laps,
         }
     }
 }
@@ -295,6 +349,25 @@ mod tests {
             sw.laps,
             vec![Duration::from_secs(10), Duration::from_secs(15)]
         );
+    }
+
+    #[test]
+    fn weekly_matches_stored_day() {
+        let a = Alarm {
+            id: 1,
+            label: "x".into(),
+            hour: 9,
+            minute: 0,
+            enabled: true,
+            recurrence: Recurrence::Weekly,
+            weekly_on: Some(Weekday::Wed),
+            last_fired: None,
+        };
+        let wed = NaiveDate::from_ymd_opt(2026, 11, 4).unwrap();
+        let thu = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        assert!(a.matches_schedule(wed));
+        assert!(!a.matches_schedule(thu));
+        assert_eq!(a.recurrence_label(), "Weekly (Wed)");
     }
 
     #[test]
