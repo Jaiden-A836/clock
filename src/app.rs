@@ -120,14 +120,19 @@ pub struct App {
     pub form_time: Field,
     pub form_recurrence: Recurrence,
     pub form_field: u8,
+    clock_second: u8,
     hits: Hits,
 }
 
 impl App {
     pub fn new() -> Result<Self> {
-        let state = persist::load().unwrap_or_default();
+        let (state, load_err) = match persist::load() {
+            Ok(s) => (s, None),
+            Err(e) => (PersistedState::default(), Some(e.to_string())),
+        };
         let next_id = state.next_id.max(1);
-        Ok(App {
+        let now = Local::now();
+        let mut app = App {
             section: Section::Clock,
             overlay: Overlay::None,
             sidebar_sel: 0,
@@ -143,8 +148,16 @@ impl App {
             form_time: Field::new("07:00"),
             form_recurrence: Recurrence::Daily,
             form_field: 0,
+            clock_second: now.second() as u8,
             hits: Hits::default(),
-        })
+        };
+        if let Some(msg) = load_err {
+            app.set_status(
+                StatusKind::Warn,
+                format!("Could not load saved alarms: {msg}"),
+            );
+        }
+        Ok(app)
     }
 
     pub fn alloc_id(&mut self) -> u64 {
@@ -183,21 +196,38 @@ impl App {
     }
 
     pub fn run(&mut self, term: &mut DefaultTerminal) -> Result<()> {
+        let mut needs_redraw = true;
         loop {
             if crate::stop_requested() {
                 break;
             }
             self.flush_status();
-            tick::advance(self);
-            term.draw(|f| {
-                self.hits = ui::draw(f, self);
-            })?;
+            if tick::advance(self) {
+                needs_redraw = true;
+            }
+            let sec = Local::now().second() as u8;
+            if sec != self.clock_second {
+                self.clock_second = sec;
+                needs_redraw = true;
+            }
+            if needs_redraw {
+                term.draw(|f| {
+                    self.hits = ui::draw(f, self);
+                })?;
+                needs_redraw = false;
+            }
             self.save_if_needed()?;
             if event::poll(TICK)? {
                 match event::read()? {
-                    Event::Key(k) if k.kind == KeyEventKind::Press => self.on_key(k),
-                    Event::Mouse(m) => self.on_mouse(m),
-                    Event::Resize(_, _) => {}
+                    Event::Key(k) if k.kind == KeyEventKind::Press => {
+                        self.on_key(k);
+                        needs_redraw = true;
+                    }
+                    Event::Mouse(m) => {
+                        self.on_mouse(m);
+                        needs_redraw = true;
+                    }
+                    Event::Resize(_, _) => needs_redraw = true,
                     _ => {}
                 }
             }
@@ -236,6 +266,7 @@ impl App {
             self.form_time = Field::new("07:00");
             self.form_recurrence = Recurrence::Daily;
         }
+        self.form_field = 0;
         self.overlay = Overlay::AlarmForm { edit };
     }
 
@@ -280,6 +311,7 @@ impl App {
     pub fn open_timer_form(&mut self) {
         self.form_label = Field::new("");
         self.form_time = Field::new("5:00");
+        self.form_field = 0;
         self.overlay = Overlay::TimerForm;
     }
 

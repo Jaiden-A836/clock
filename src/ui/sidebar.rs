@@ -16,11 +16,25 @@ pub fn draw(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
     if area.height < 2 {
         return;
     }
-    let inner_w = area.width.saturating_sub(2) as usize;
+    let header = Line::from(Span::styled(
+        " Sections ",
+        Style::new().fg(muted()).add_modifier(Modifier::DIM),
+    ));
+    f.render_widget(
+        Paragraph::new(header),
+        Rect::new(area.x, area.y, area.width, 1),
+    );
+    let list_area = Rect::new(
+        area.x,
+        area.y.saturating_add(1),
+        area.width,
+        area.height.saturating_sub(1),
+    );
+    let inner_w = list_area.width.saturating_sub(2) as usize;
     let mut lines: Vec<Line> = Vec::new();
     for (i, section) in Section::ALL.iter().enumerate() {
-        let y = area.y + lines.len() as u16;
-        let row = Rect::new(area.x, y, area.width, 1);
+        let y = list_area.y + lines.len() as u16;
+        let row = Rect::new(list_area.x, y, list_area.width, 1);
         hits.sidebar_rows.push((i, row));
         let active = app.section == *section;
         let on_cursor = app.sidebar_sel == i;
@@ -40,7 +54,7 @@ pub fn draw(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
         ]));
     }
     let para = Paragraph::new(lines);
-    f.render_widget(para, area);
+    f.render_widget(para, list_area);
 }
 
 use ratatui::Frame;

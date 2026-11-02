@@ -3,7 +3,8 @@
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout as RLayout, Position, Rect};
 use ratatui::style::Style;
-use ratatui::widgets::{Block, Clear};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Clear, Paragraph};
 
 use crate::app::{App, Overlay};
 
@@ -13,20 +14,23 @@ mod content;
 mod overlays;
 mod sidebar;
 mod status;
+mod widgets;
 
 use theme::*;
+
+const COMPACT_WIDTH: u16 = 52;
 
 #[derive(Debug, Default, Clone)]
 pub struct Hits {
     pub sidebar: Rect,
     pub sidebar_rows: Vec<(usize, Rect)>,
+    pub header_tabs: Vec<(usize, Rect)>,
     pub content: Rect,
     pub list_rows: Vec<(usize, Rect)>,
     pub buttons: Vec<(String, Rect)>,
     pub status_help: Rect,
     pub status_quit: Rect,
     pub overlay: Rect,
-    pub overlay_dismiss: Rect,
     pub overlay_confirm_yes: Rect,
     pub overlay_confirm_no: Rect,
 }
@@ -48,31 +52,54 @@ pub fn draw(f: &mut Frame, app: &mut App) -> Hits {
         area,
     );
     let mut hits = Hits::default();
-    if area.height < 4 || area.width < 24 {
+    if area.height < 4 || area.width < 20 {
+        let msg = Line::from(Span::styled(
+            "Terminal too small — need at least 20×4",
+            Style::new().fg(warn()),
+        ));
+        f.render_widget(
+            Paragraph::new(msg).alignment(ratatui::layout::Alignment::Center),
+            area,
+        );
         return hits;
     }
 
+    let compact = area.width < COMPACT_WIDTH;
+    let header_rows = if compact { 2 } else { 1 };
     let [header, body, foot] = RLayout::vertical([
-        Constraint::Length(1),
+        Constraint::Length(header_rows),
         Constraint::Min(1),
         Constraint::Length(1),
     ])
     .areas(area);
 
-    draw_header(f, header);
-    let sidebar_w = (area.width / 4).clamp(18, 28);
-    let [side, main] =
-        RLayout::horizontal([Constraint::Length(sidebar_w), Constraint::Min(20)]).areas(body);
-    sidebar::draw(f, app, side, &mut hits);
-    content::draw(f, app, main, &mut hits);
+    if compact {
+        let [brand, tabs] =
+            RLayout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(header);
+        draw_header_brand(f, brand);
+        widgets::draw_section_tabs(f, app, tabs, &mut hits);
+    } else {
+        draw_header_brand(f, header);
+    }
+
+    if compact {
+        content::draw(f, app, body, &mut hits);
+    } else {
+        let sidebar_w = (area.width / 4).clamp(18, 28);
+        let [side, main] =
+            RLayout::horizontal([Constraint::Length(sidebar_w), Constraint::Min(24)]).areas(body);
+        sidebar::draw(f, app, side, &mut hits);
+        draw_vline(f, side.right(), body.y, body.height);
+        content::draw(f, app, main, &mut hits);
+    }
+
     status::draw(f, app, foot, &mut hits);
     draw_overlays(f, app, area, &mut hits);
     hits
 }
 
-fn draw_header(f: &mut Frame, area: Rect) {
+fn draw_header_brand(f: &mut Frame, area: Rect) {
     use ratatui::style::Modifier;
-    use ratatui::text::{Line, Span};
     f.render_widget(Block::new().style(Style::new().bg(surface())), area);
     let line = Line::from(vec![
         Span::styled(
@@ -80,14 +107,31 @@ fn draw_header(f: &mut Frame, area: Rect) {
             Style::new().fg(accent()).add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            "  Industrial Forge TUI — alarms fire while this app runs",
+            truncate(
+                " · time · alarms · timers · stopwatch",
+                area.width.saturating_sub(8) as usize,
+            ),
             Style::new().fg(muted()),
         ),
     ]);
-    f.render_widget(ratatui::widgets::Paragraph::new(line), area);
+    f.render_widget(Paragraph::new(line), area);
+}
+
+fn draw_vline(f: &mut Frame, x: u16, y: u16, height: u16) {
+    let x = x.saturating_sub(1);
+    for row in y..y.saturating_add(height) {
+        f.render_widget(
+            Span::styled("│", Style::new().fg(border())),
+            Rect::new(x, row, 1, 1),
+        );
+    }
 }
 
 fn draw_overlays(f: &mut Frame, app: &mut App, area: Rect, hits: &mut Hits) {
+    match &app.overlay {
+        Overlay::None => {}
+        _ => overlays::draw_scrim(f, area),
+    }
     match &app.overlay {
         Overlay::None => {}
         Overlay::Help => overlays::draw_help(f, area, hits),
@@ -134,4 +178,12 @@ pub(crate) fn row_style(active: bool) -> Style {
 
 pub(crate) fn clear_rect(f: &mut Frame, rect: Rect) {
     f.render_widget(Clear, rect);
+}
+
+pub(crate) fn section_block(title: &str) -> Block<'static> {
+    Block::new()
+        .title(Span::styled(format!(" {title} "), Style::new().fg(muted())))
+        .borders(ratatui::widgets::Borders::ALL)
+        .border_style(Style::new().fg(border()))
+        .style(Style::new().bg(surface()))
 }

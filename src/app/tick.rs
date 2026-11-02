@@ -6,11 +6,11 @@ use chrono::Local;
 
 use super::App;
 
-pub fn advance(app: &mut App) {
+pub fn advance(app: &mut App) -> bool {
     let now = Instant::now();
     let delta = now.duration_since(app.last_tick);
     if delta < Duration::from_millis(50) {
-        return;
+        return false;
     }
     app.last_tick = now;
 
@@ -47,4 +47,5 @@ pub fn advance(app: &mut App) {
             app.dirty_persist = true;
         }
     }
+    true
 }

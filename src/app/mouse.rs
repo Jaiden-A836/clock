@@ -14,21 +14,32 @@ impl App {
             return;
         }
         match m.kind {
-            MouseEventKind::ScrollDown => self.scroll_list(1),
-            MouseEventKind::ScrollUp => self.scroll_list(-1),
+            MouseEventKind::ScrollDown => self.scroll_list(1, pos),
+            MouseEventKind::ScrollUp => self.scroll_list(-1, pos),
             MouseEventKind::Down(MouseButton::Left) => self.left_click(pos),
             _ => {}
         }
     }
 
-    fn scroll_list(&mut self, delta: i32) {
+    fn scroll_list(&mut self, delta: i32, pos: Position) {
         if self.section == Section::Clock {
+            return;
+        }
+        if !self.hits.content.contains(pos) && !self.hits.sidebar.contains(pos) {
             return;
         }
         keys_move_list(self, delta);
     }
 
     fn left_click(&mut self, pos: Position) {
+        for (i, rect) in &self.hits.header_tabs {
+            if rect.contains(pos) {
+                self.section = Section::ALL[*i];
+                self.sidebar_sel = *i;
+                self.clamp_list_sel();
+                return;
+            }
+        }
         for (i, rect) in &self.hits.sidebar_rows {
             if rect.contains(pos) {
                 self.section = Section::ALL[*i];
@@ -103,13 +114,11 @@ impl App {
             self.overlay = Overlay::None;
         } else if self.hits.overlay_confirm_no.contains(pos) {
             self.overlay = Overlay::None;
-        } else if self.hits.overlay_dismiss.contains(pos) {
-            self.overlay = Overlay::None;
-            self.dismiss_timer_alerts();
         } else if self.hits.overlay.contains(pos) {
-            // click inside dialog — absorb
+            // absorb clicks on dialog body
         } else {
             self.overlay = Overlay::None;
+            self.dismiss_timer_alerts();
         }
     }
 }

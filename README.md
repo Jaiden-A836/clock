@@ -1,20 +1,16 @@
 # Clock
 
-Lightweight terminal clock with alarms, timers, and stopwatch. Industrial Forge TUI (adapted from [swift-dir](https://github.com/Jaiden-A836/swift-dir)) with full mouse support.
+Lightweight terminal clock with alarms, timers, and stopwatch. Industrial Forge TUI (layout and theme patterns adapted from [swift-dir](https://github.com/Jaiden-A836/swift-dir)) with mouse and keyboard control.
 
-**Alarms only fire while Clock is running** (terminal bell + desktop notification when available).
+## Requirements
 
-## Build
+- Rust 1.85+
+- A truecolor or 256-color terminal for the full palette (automatic fallbacks otherwise)
 
-Requires Rust 1.85+.
+## Build and run
 
 ```bash
 cargo build --release
-```
-
-## Run
-
-```bash
 cargo run
 # or
 ./target/release/clock
@@ -26,18 +22,24 @@ cargo run
 |-----|--------|
 | `1`–`4` | Clock, Alarms, Timers, Stopwatch |
 | `Tab` / `Shift+Tab` | Next / previous section |
-| `?` | Help |
-| `q` / `Esc` | Quit |
+| `?` | Help (click `? help` in the footer) |
+| `q` / `Esc` | Quit (footer `q quit` is clickable) |
 
-**Alarms:** `n` new · `e` / Enter edit · `t` toggle · `d` delete · persisted to `~/.config/clock/state.json`
+**Alarms:** `n` new · `Enter` / `e` edit · `t` toggle · `d` delete · click toolbar buttons · list scrolls with the mouse over the list
 
-**Timers:** `n` new · `Space` start/pause · `r` reset · duration `M:SS` or `H:MM:SS`
+**Timers:** `n` new · `Space` start/pause · `r` reset · progress bars while running
 
-**Stopwatch:** `Space` start/pause · `l` lap · `r` reset
+**Stopwatch:** `Space` start/pause · `l` lap (split times) · `r` reset
 
-Click sidebar sections, toolbar buttons, and list rows with the mouse.
+**Compact layout:** below ~52 columns wide, the sidebar becomes header tabs; resize is supported.
 
-## Checks
+## Persistence and alerts
+
+- Alarms save to `~/.config/clock/state.json` (timers and stopwatch are session-only).
+- **Alarms and timers only alert while Clock is running** (terminal bell + desktop notification when the OS supports it).
+- `Weekly` recurrence fires on **Mondays** only (label shown as `Weekly (Mon)`).
+
+## Development checks
 
 ```bash
 cargo fmt --check

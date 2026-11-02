@@ -21,7 +21,7 @@ impl Recurrence {
             Recurrence::Daily => "Daily",
             Recurrence::Weekdays => "Weekdays",
             Recurrence::Weekends => "Weekends",
-            Recurrence::Weekly => "Weekly",
+            Recurrence::Weekly => "Weekly (Mon)",
         }
     }
 
@@ -78,7 +78,7 @@ impl Alarm {
         if !self.recurrence.matches_today(date) {
             return false;
         }
-        now.hour() as u8 == self.hour && now.minute() as u8 == self.minute
+        now.hour() as u8 == self.hour && now.minute() as u8 == self.minute && now.second() < 2
     }
 
     pub fn mark_fired(&mut self, date: NaiveDate) {
@@ -164,6 +164,8 @@ impl Timer {
 pub struct Stopwatch {
     pub running: bool,
     pub elapsed: Duration,
+    /// Elapsed time at the last lap (for split times).
+    lap_checkpoint: Duration,
     pub laps: Vec<Duration>,
 }
 
@@ -179,12 +181,14 @@ impl Stopwatch {
     pub fn reset(&mut self) {
         self.running = false;
         self.elapsed = Duration::ZERO;
+        self.lap_checkpoint = Duration::ZERO;
         self.laps.clear();
     }
 
     pub fn lap(&mut self) {
-        if self.elapsed > Duration::ZERO {
-            self.laps.push(self.elapsed);
+        if self.elapsed > self.lap_checkpoint {
+            self.laps.push(self.elapsed - self.lap_checkpoint);
+            self.lap_checkpoint = self.elapsed;
         }
     }
 
@@ -278,6 +282,19 @@ mod tests {
         assert!(!t.tick(Duration::from_secs(1)));
         assert!(t.tick(Duration::from_secs(1)));
         assert_eq!(t.state, TimerState::Finished);
+    }
+
+    #[test]
+    fn stopwatch_lap_is_split() {
+        let mut sw = Stopwatch::default();
+        sw.elapsed = Duration::from_secs(10);
+        sw.lap();
+        sw.elapsed = Duration::from_secs(25);
+        sw.lap();
+        assert_eq!(
+            sw.laps,
+            vec![Duration::from_secs(10), Duration::from_secs(15)]
+        );
     }
 
     #[test]

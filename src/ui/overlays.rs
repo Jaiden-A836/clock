@@ -28,7 +28,10 @@ Alarms only fire while Clock is running · Esc closes dialogs · q quit";
             inner,
         );
     });
-    hits.overlay_dismiss = rect;
+}
+
+pub fn draw_scrim(f: &mut Frame<'_>, area: Rect) {
+    f.render_widget(Block::new().style(Style::new().bg(surface_raised())), area);
 }
 
 pub fn draw_confirm(f: &mut Frame<'_>, area: Rect, hits: &mut Hits) {
@@ -73,7 +76,6 @@ pub fn draw_alarm_form(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits
         ];
         f.render_widget(Paragraph::new(lines), inner);
     });
-    hits.overlay_dismiss = Rect::default();
 }
 
 pub fn draw_timer_form(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
@@ -95,7 +97,6 @@ pub fn draw_timer_form(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits
         ];
         f.render_widget(Paragraph::new(lines), inner);
     });
-    hits.overlay_dismiss = Rect::default();
 }
 
 fn paint_dialog<F>(f: &mut Frame<'_>, rect: Rect, hits: &mut Hits, title: &str, body: F)
