@@ -10,6 +10,7 @@ use crate::app::{App, Overlay};
 
 pub mod theme;
 
+mod big;
 mod content;
 mod overlays;
 mod sidebar;

@@ -34,19 +34,25 @@ fn draw_clock(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
     let time = now.format("%H:%M:%S").to_string();
     let date = now.format("%A, %B %-d, %Y").to_string();
     let tz = now.format("%Z").to_string();
+    let big_fits = area.width >= super::big::width(&time) + 2 && area.height >= 14;
+    let time_height = if big_fits { super::big::HEIGHT + 2 } else { 3 };
     let [time_area, meta, upcoming] = Layout::vertical([
-        Constraint::Length(5),
+        Constraint::Length(time_height),
         Constraint::Length(2),
         Constraint::Min(3),
     ])
     .areas(area);
 
-    let time_line = Line::from(Span::styled(
-        time,
-        Style::new().fg(accent()).add_modifier(Modifier::BOLD),
-    ));
+    let time_style = Style::new().fg(accent()).add_modifier(Modifier::BOLD);
+    let time_lines = if big_fits {
+        let mut lines = vec![Line::from("")];
+        lines.extend(super::big::lines(&time, time_style));
+        lines
+    } else {
+        vec![Line::from(Span::styled(time, time_style))]
+    };
     f.render_widget(
-        Paragraph::new(time_line).alignment(ratatui::layout::Alignment::Center),
+        Paragraph::new(time_lines).alignment(ratatui::layout::Alignment::Center),
         time_area,
     );
     f.render_widget(
@@ -64,12 +70,7 @@ fn draw_clock(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
         Line::from(""),
     ];
     let enabled: Vec<_> = app.alarms.iter().filter(|a| a.enabled).collect();
-    if enabled.is_empty() {
-        lines.push(Line::from(Span::styled(
-            "No enabled alarms",
-            Style::new().fg(muted()),
-        )));
-    } else {
+    if !enabled.is_empty() {
         lines.push(Line::from(Span::styled(
             "Enabled alarms",
             Style::new().fg(muted()).add_modifier(Modifier::BOLD),
@@ -216,9 +217,11 @@ fn draw_timers(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
 }
 
 fn draw_stopwatch(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
+    let elapsed_text = format_duration(app.stopwatch.elapsed);
+    let big_fits = area.width >= super::big::width(&elapsed_text) + 2 && area.height >= 14;
     let [toolbar, time_row, laps] = Layout::vertical([
         Constraint::Length(1),
-        Constraint::Length(4),
+        Constraint::Length(if big_fits { super::big::HEIGHT + 3 } else { 4 }),
         Constraint::Min(1),
     ])
     .areas(area);
@@ -240,15 +243,17 @@ fn draw_stopwatch(f: &mut Frame<'_>, app: &App, area: Rect, hits: &mut Hits) {
     } else {
         "Ready"
     };
+    let face_style = Style::new().fg(accent()).add_modifier(Modifier::BOLD);
+    let mut face = if big_fits {
+        let mut lines = vec![Line::from("")];
+        lines.extend(super::big::lines(&elapsed, face_style));
+        lines
+    } else {
+        vec![Line::from(Span::styled(elapsed, face_style))]
+    };
+    face.push(Line::from(Span::styled(status, Style::new().fg(muted()))));
     f.render_widget(
-        Paragraph::new(vec![
-            Line::from(Span::styled(
-                elapsed,
-                Style::new().fg(accent()).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(Span::styled(status, Style::new().fg(muted()))),
-        ])
-        .alignment(ratatui::layout::Alignment::Center),
+        Paragraph::new(face).alignment(ratatui::layout::Alignment::Center),
         time_row,
     );
     if app.stopwatch.laps.is_empty() {
